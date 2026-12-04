@@ -1,0 +1,51 @@
+name: iOS Build (unsigned)
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: NPM-Pakete installieren
+        run: npm install
+
+      - name: iOS-Projekt erzeugen (Expo prebuild)
+        run: npx expo prebuild -p ios --no-install
+
+      - name: CocoaPods installieren
+        working-directory: ios
+        run: pod install
+
+      - name: App bauen (ohne Signatur) und IPA packen
+        working-directory: ios
+        run: |
+          WS=$(ls -d *.xcworkspace)
+          SCHEME="${WS%.xcworkspace}"
+          echo "Workspace: $WS  Scheme: $SCHEME"
+          xcodebuild \
+            -workspace "$WS" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean archive -archivePath build/App.xcarchive
+          mkdir -p Payload
+          cp -R build/App.xcarchive/Products/Applications/*.app Payload/
+          zip -qr App.ipa Payload
+
+      - name: IPA hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: App-ipa
+          path: ios/App.ipa
